@@ -23,7 +23,7 @@ Item {
             id: grid
             x: Theme.pad; y: Theme.pad
             width: flick.width - 2 * Theme.pad
-            columns: 2
+            columns: page.width < 760 ? 1 : 2
             columnSpacing: Theme.gap
             rowSpacing: Theme.gap
 
@@ -36,6 +36,8 @@ Item {
                 subtitle: "O ghubd aplica seus perfis assim que o mouse conecta, mesmo com a janela fechada."
                 SettingRow {
                     text: "Estado"
+                    icon: "M3 12h4l3-8 4 16 3-8h4"
+                    lit: page.backend.daemonState === "running"
                     note: "serviço de usuário do systemd"
                     Tag {
                         text: page.backend.daemonState === "running" ? "Ativo"
@@ -49,6 +51,8 @@ Item {
                 }
                 SettingRow {
                     text: "Iniciar com a sessão"
+                    icon: "M12 3v9M6.500 7a8 8 0 1 0 11 0"
+                    lit: page.backend.autostartEnabled
                     note: page.backend.autostartKnown ? "ghubd.service" : "Serviço do systemd não encontrado"
                     Toggle {
                         visible: page.backend.autostartKnown

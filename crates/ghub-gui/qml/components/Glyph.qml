@@ -13,6 +13,7 @@ Item {
     implicitHeight: size
     Shape {
         width: 24; height: 24
+        preferredRendererType: Shape.CurveRenderer
         scale: g.size / 24
         transformOrigin: Item.TopLeft
         ShapePath {

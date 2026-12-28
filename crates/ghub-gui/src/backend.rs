@@ -17,6 +17,7 @@ pub mod qobject {
         #[qproperty(bool, connected)]
         #[qproperty(i32, battery_percent, cxx_name = "batteryPercent")]
         #[qproperty(QString, battery_text, cxx_name = "batteryText")]
+        #[qproperty(QString, battery_state, cxx_name = "batteryState")]
         #[qproperty(bool, battery_low, cxx_name = "batteryLow")]
         #[qproperty(i32, dpi_current, cxx_name = "dpiCurrent")]
         #[qproperty(QString, dpi_text, cxx_name = "dpiText")]
@@ -168,6 +169,7 @@ pub struct BackendRust {
     connected: bool,
     battery_percent: i32,
     battery_text: QString,
+    battery_state: QString,
     battery_low: bool,
     dpi_current: i32,
     dpi_text: QString,
@@ -213,6 +215,7 @@ impl Default for BackendRust {
             connected: p.connected,
             battery_percent: p.battery_percent,
             battery_text: QString::from(p.battery_text.as_str()),
+            battery_state: QString::from(p.battery_state.as_str()),
             battery_low: p.battery_low,
             dpi_current: p.dpi_current,
             dpi_text: QString::from(p.dpi_text.as_str()),
@@ -276,6 +279,7 @@ impl qobject::Backend {
         self.as_mut().set_connected(p.connected);
         self.as_mut().set_battery_percent(p.battery_percent);
         self.as_mut().set_battery_text(QString::from(p.battery_text.as_str()));
+        self.as_mut().set_battery_state(QString::from(p.battery_state.as_str()));
         self.as_mut().set_battery_low(p.battery_low);
         self.as_mut().set_dpi_current(p.dpi_current);
         self.as_mut().set_dpi_text(QString::from(p.dpi_text.as_str()));
