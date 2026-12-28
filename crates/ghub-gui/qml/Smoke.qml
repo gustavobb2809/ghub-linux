@@ -10,6 +10,7 @@ QtObject {
     }
     property var win: AppWindow { }
     property int tries: 0
+    property int layoutStep: 0
 
     // ---- capturas (cenario "shots"): `--shots <dir> --fake <cenario>` ----
     readonly property string shotsDir: {
@@ -31,7 +32,7 @@ QtObject {
 
     function buildPlan() {
         const w = root.win, p = []
-        for (const sz of [[1280, 800], [900, 600]]) {
+        for (const sz of [[960, 660], [600, 560]]) {
             if (w.disconnectedVisible) { p.push({ sz: sz, page: 0, menu: false, name: "desconectado" }); continue }
             for (let i = 0; i < 4; i++) p.push({ sz: sz, page: i, menu: false, name: root.pageNames[i] })
             p.push({ sz: sz, page: 0, menu: true, name: "menu-perfil" })
@@ -81,6 +82,13 @@ QtObject {
             return b.daemonState === "stopped" && !b.hasDevice
         case "sleeping":
             return b.hasDevice && !b.connected
+        case "charging": {
+            // carregando: o painel mostra o nível e o cabo, sem alerta, e os ajustes seguem valendo
+            const h = root.win.heroItem()
+            return b.connected && b.batteryState === "charging" && !b.batteryLow
+                && h.charging && h.statusLabel === "Carregando" && h.percentText === "12%"
+                && h.artItem().plugged && root.win.sensitivityUsable()
+        }
         case "pages": {
             const w = root.win
             if (w.pageCount !== 4 || w.disconnectedVisible) return false
@@ -99,15 +107,26 @@ QtObject {
             return b.hasDevice && !b.connected && !root.win.sensitivityUsable()
                 && b.dpiText === "—" && root.win.overviewDpiText() === "—"
         case "layout": {
-            // geometria no tamanho minimo (900x600): nada encolhido nem fora da janela
+            // geometria: painel ao lado na janela larga e faixa no topo na mínima, abas sempre cabendo
+            // uma etapa por verificação: o Qt só refaz o layout depois de voltar ao laço de eventos
             const w = root.win
-            w.width = 900; w.height = 600
             if (!w.pagesVisible) return false
             const r = w.layoutReport()
-            if (r.sidebar !== 236 || r.top !== 64 || r.tabs < 40 || r.main !== 900 - 236) return false
-            // marca da barra lateral: emblema de 30 px + palavra, cabendo na barra
-            if (r.logoH !== 30 || r.logoW < 90 || r.logoW > 236 - 14 - 15 - 8) return false
-            w.goTo(1)
+            if (root.layoutStep === 0) {
+                w.width = 900; w.height = 600; w.goTo(1)
+                root.layoutStep = 1
+                return false
+            }
+            if (root.layoutStep === 1) {
+                if (w.compact || r.heroW !== 300 || r.tabs < 40 || !r.tabsFit || r.main !== 600) return false
+                // marca no painel: emblema de 30 px + palavra
+                if (r.logoH !== 30 || r.logoW < 90 || r.logoW > 300 - 2 * 22) return false
+                if (w.sensitivityMinTrack() < 100) return false
+                w.width = 600; w.height = 480
+                root.layoutStep = 2
+                return false
+            }
+            if (!w.compact || r.heroW !== 600 || r.heroH > 200 || !r.tabsFit || r.main !== 600 || r.content < 200) return false
             return w.sensitivityMinTrack() >= 100 && w.sensitivityUsable()
         }
         case "logo":

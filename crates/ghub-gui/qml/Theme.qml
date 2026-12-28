@@ -99,8 +99,14 @@ QtObject {
                                    : (_families.indexOf("JetBrainsMono Nerd Font") >= 0
                                       ? "JetBrainsMono Nerd Font" : "monospace")
 
-    readonly property int sidebarWidth: 236
-    readonly property int topBarHeight: 64
+    // ---- movimento: durações curtas; zero com "reduzir animações" no sistema (Qt 6.12; antes disso, sempre anima) ----
+    readonly property bool reducedMotion: {
+        const a = Application.styleHints.accessibility
+        return !!a && a.motionPreference === 1      // Qt.ReducedMotion
+    }
+    function ms(n) { return t.reducedMotion ? 0 : n }
+
+    readonly property int heroWidth: 300
     readonly property int pad: 28
     readonly property int gap: 20
     readonly property int cardRadius: 14

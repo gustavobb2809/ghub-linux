@@ -4,7 +4,7 @@
 
 ![ghub](../packaging/icons/ghub-logo.svg)
 
-A marca (emblema com mouse + palavra "ghub" em traços redondos) é original e independente da Logitech. A barra lateral a desenha nativamente em `qml/components/Logo.qml` (Shapes, sem imagens nem fontes); o ícone do app é `packaging/icons/org.ghublinux.Gui.svg` e o da bandeja é rasterizado pelo `ghubd`.
+A marca (emblema com mouse + palavra "ghub" em traços redondos) é original e independente da Logitech. O painel do mouse a desenha nativamente em `qml/components/Logo.qml` (Shapes, sem imagens nem fontes); o ícone do app é `packaging/icons/org.ghublinux.Gui.svg` e o da bandeja é rasterizado pelo `ghubd`.
 
 ## Arquitetura
 
@@ -16,6 +16,10 @@ O crate `crates/ghub-gui` tem quatro peças:
 - `qml/`: `AppWindow.qml`, o singleton `Theme.qml` (paleta gruvbox), `pages/` (`Overview`, `Sensitivity`, `Settings`, `Disconnected`), `components/` e `Smoke.qml` (cenários de teste headless).
 
 Fluxo: eventos do daemon e comandos da UI chegam ao controller; ele atualiza o estado, e o `Backend` publica as propriedades para a thread do Qt.
+
+## Janela
+
+O painel do mouse (`HeroPanel.qml`) fica sempre visível: o desenho (`MouseArt.qml`) dentro do anel da bateria (`BatteryRing.qml`), nível, estado, DPI e polling em uso e o menu de perfil. O desenho acompanha o estado: apagado dormindo, com o cabo encaixado carregando, e com a luz do nível de DPI ativo. É uma coluna à esquerda e vira uma faixa no topo abaixo de 780 px. A janela abre em 960x660 (mínimo 600x480). As animações só rodam na troca de estado, exceto a prévia do LED, e zeram com "reduzir movimento".
 
 ## Dependências
 
@@ -62,7 +66,7 @@ Com a feature `fake-daemon`, a GUI usa um daemon em memória em vez do D-Bus:
 cargo run -p ghub-gui --features fake-daemon -- --fake running
 ```
 
-Cenários de `--fake`: `running` (padrão, mouse conectado), `stopped` (daemon parado), `sleeping` (mouse dormindo: "lendo…", controles desabilitados) `no-led` (mouse sem suporte a LED: a aba Iluminação some) e `lift-off` (mouse com lift-off ajustável). Sem a feature, `--fake` sai com código 2.
+Cenários de `--fake`: `running` (padrão, mouse conectado), `stopped` (daemon parado), `sleeping` (mouse dormindo: "lendo…", controles desabilitados) `no-led` (mouse sem suporte a LED: a aba Iluminação some) `lift-off` (mouse com lift-off ajustável), `charging` (12%, carregando) e `two-mice` (seletor de mouse). Sem a feature, `--fake` sai com código 2.
 
 ## Smoke headless
 
@@ -73,7 +77,7 @@ QT_QPA_PLATFORM=offscreen QT_LOGGING_TO_CONSOLE=1 \
   cargo run -p ghub-gui --features fake-daemon -- --smoke pages --fake running; echo $?
 ```
 
-`QT_LOGGING_TO_CONSOLE=1` mostra os erros de QML. Nomes: `theme`, `running`, `stopped`, `sleeping`, `pages`, `disconnected`, `dimmed`, `nav`, `rebind`, `release`, `edit`, `lighting` (aba Iluminação reflete o LED e Aplicar grava), `lighting-hidden` (sem suporte a LED a aba some) e `load-failure` (aponta para um QML inexistente e deve sair com 1: uma falha ao carregar o QML encerra o processo em vez de ficar parado). A suíte `crates/ghub-gui/tests/smoke.rs` roda cada cenário e uma contraprova (cenário errado deve falhar com 7).
+`QT_LOGGING_TO_CONSOLE=1` mostra os erros de QML. Nomes: `theme`, `running`, `stopped`, `sleeping`, `charging`, `pages`, `disconnected`, `dimmed`, `nav`, `rebind`, `release`, `edit`, `lighting` (aba Iluminação reflete o LED e Aplicar grava), `lighting-hidden` (sem suporte a LED a aba some) e `load-failure` (aponta para um QML inexistente e deve sair com 1: uma falha ao carregar o QML encerra o processo em vez de ficar parado). A suíte `crates/ghub-gui/tests/smoke.rs` roda cada cenário e uma contraprova (cenário errado deve falhar com 7).
 
 ## Testes
 

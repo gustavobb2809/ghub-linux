@@ -243,7 +243,7 @@ Item {
                         text: "✓ Gravado no mouse"
                         color: Theme.good
                         opacity: savedFlash.running ? 1 : 0
-                        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.ms(180); easing.type: Easing.OutCubic } }
                         Accessible.role: Accessible.StaticText
                         Accessible.name: savedFlash.running ? text : ""
                         font.family: Theme.ui
@@ -291,7 +291,7 @@ Item {
                 }
                 // espaçador que mantém o card em meia largura; com muitas opções (7 no X2) o card
                 // precisa da linha toda para a barra de botões caber
-                Item { visible: page.pollingOptions.length <= 4; Layout.fillWidth: true; Layout.preferredWidth: 100 }
+                Item { visible: page.width >= 760 && page.pollingOptions.length <= 4; Layout.fillWidth: true; Layout.preferredWidth: 100 }
             }
 
             // Lift-off: só em mouses que permitem ajustar (DPI estendido, ex.: G Pro X2)
@@ -315,7 +315,7 @@ Item {
                         onChosen: v => page.backend.chooseLiftOff(v)
                     }
                 }
-                Item { Layout.fillWidth: true; Layout.preferredWidth: 100 }
+                Item { visible: page.width >= 760; Layout.fillWidth: true; Layout.preferredWidth: 100 }
             }
         }
     }

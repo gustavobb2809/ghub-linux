@@ -36,6 +36,16 @@ fn sleeping_scenario() {
 }
 
 #[test]
+fn charging_scenario_shows_the_cable_and_keeps_the_controls() {
+    assert_eq!(run("charging", Some("charging")), 0);
+}
+
+#[test]
+fn counter_proof_charging_fails_on_battery() {
+    assert_eq!(run("charging", Some("running")), 7);
+}
+
+#[test]
 fn counter_proof_running_smoke_fails_when_daemon_is_stopped() {
     assert_eq!(run("running", Some("stopped")), 7);
 }
@@ -211,7 +221,7 @@ fn every_page_renders_to_a_png_at_both_sizes() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(shots("running", Some(&dir)), 0);
-    for size in ["1280x800", "900x600"] {
+    for size in ["960x660", "600x560"] {
         for page in ["visao-geral", "sensibilidade", "configuracoes", "iluminacao", "menu-perfil"] {
             let f = dir.join(format!("running-{page}-{size}.png"));
             assert!(std::fs::metadata(&f).map(|m| m.len() > 1000).unwrap_or(false), "faltou {f:?}");
@@ -225,7 +235,7 @@ fn disconnected_shell_renders_when_daemon_is_stopped() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     assert_eq!(shots("stopped", Some(&dir)), 0);
-    assert!(dir.join("stopped-desconectado-900x600.png").exists());
+    assert!(dir.join("stopped-desconectado-600x560.png").exists());
 }
 
 #[test]

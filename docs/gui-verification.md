@@ -5,7 +5,7 @@ Checklist para rodar com o `ghubd` real e o mouse. O smoke automatizado (`docs/g
 ## Telas
 
 - [ ] Visão geral, Sensibilidade e Configurações batem com os mocks (cores, fontes, espaçamentos, abas).
-- [ ] Layout em **900×600**: nada cortado ou sobreposto em nenhuma tela. Este tamanho nunca foi verificado visualmente de forma automática; conferir com os olhos.
+- [ ] Layout em **960×660** e **600×480**: nada cortado ou sobreposto em nenhuma tela. Este tamanho nunca foi verificado visualmente de forma automática; conferir com os olhos.
 - [ ] Clicar na aba ativa a mantém selecionada.
 
 ## Janela e bandeja
@@ -19,6 +19,7 @@ Checklist para rodar com o `ghubd` real e o mouse. O smoke automatizado (`docs/g
 
 - [ ] Daemon parado (`systemctl --user stop ghubd`): a tela "desconectado" aparece com o botão "Iniciar serviço"; ao clicar, o serviço sobe e a tela volta ao normal.
 - [ ] Mouse dormindo: os controles ficam desabilitados e voltam ao normal quando o mouse acorda. O "lendo…" vem do cenário fake; com o daemon real o `dpi_current` pode ficar defasado (valor antigo) em vez de 0.
+- [ ] Ligar o cabo do mouse no PC: em poucos segundos o painel mostra "Carregando" e o cabo, com um só mouse na lista, e DPI/polling continuam mudando. Tirar o cabo: volta ao receptor (até ~10 s).
 - [ ] Abrir pela bandeja com o autostart ativado, após um novo login (confere o ambiente gráfico herdado pelo escopo, pendência 9 de `docs/daemon.md`).
 - [ ] O slider grava ao soltar e também após a pausa de 150 ms; conferir no mouse que o DPI muda nas duas situações.
 - [ ] DPI inválido ou 0 digitado no campo: rejeitado, o campo volta ao valor do modelo, sem mudar o mouse.

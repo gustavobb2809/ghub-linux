@@ -10,7 +10,10 @@ pub fn battery_text(percent: i32, state: &str) -> String {
         _ => format!("{percent}%"),
     }
 }
-pub fn battery_is_low(percent: i32) -> bool { (0..=LOW_BATTERY_PERCENT).contains(&percent) }
+/// Carregando ou cheia nunca é "baixa": o usuário já fez o que o alerta pede.
+pub fn battery_is_low(percent: i32, state: &str) -> bool {
+    (0..=LOW_BATTERY_PERCENT).contains(&percent) && !matches!(state, STATE_CHARGING | STATE_FULL)
+}
 pub fn dpi_text(dpi: u32) -> String { if dpi == 0 { "lendo…".into() } else { format!("{dpi} DPI") } }
 pub fn polling_text(hz: u32) -> String { if hz == 0 { "—".into() } else { format!("{hz} Hz") } }
 pub fn json_u32s(v: &[u32]) -> String { serde_json::to_string(v).unwrap_or_else(|_| "[]".into()) }
@@ -26,8 +29,9 @@ mod tests {
         assert_eq!(battery_text(91, STATE_DISCHARGING), "91%");
         assert_eq!(battery_text(50, STATE_CHARGING), "50% · carregando");
         assert_eq!(battery_text(100, STATE_FULL), "100% · cheia");
-        assert!(battery_is_low(15) && battery_is_low(0));
-        assert!(!battery_is_low(16) && !battery_is_low(-1));
+        assert!(battery_is_low(15, STATE_DISCHARGING) && battery_is_low(0, STATE_UNKNOWN));
+        assert!(!battery_is_low(16, STATE_DISCHARGING) && !battery_is_low(-1, STATE_UNKNOWN));
+        assert!(!battery_is_low(9, STATE_CHARGING), "carregando não é alerta");
     }
     #[test]
     fn zero_dpi_never_prints_zero() {

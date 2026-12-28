@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use hidpp::device::{Device, DEFAULT_TIMEOUT};
-use hidpp::features::device_name;
+use hidpp::features::{device_info, device_name};
 use hidpp::hidraw::HidrawTransport;
 use hidpp::transport::Transport;
 
@@ -15,10 +15,16 @@ use crate::topology::{top_level_nodes, HidNode};
 const PROBE_TIMEOUT: Duration = Duration::from_millis(300);
 /// Slots de dispositivo de um receptor Lightspeed/Unifying.
 const SLOTS: std::ops::RangeInclusive<u8> = 1..=6;
+/// Índices de um mouse ligado direto por USB: o usual e o alternativo.
+const DIRECT_INDICES: [u8; 2] = [0xFF, 0x00];
 
 pub struct Found {
     pub id: String,
     pub name: String,
+    /// Número da unidade do mouse: igual pelo receptor e pelo cabo. `None` se não foi lido.
+    pub unit: Option<String>,
+    /// Ligado direto por USB (cabo), não por um receptor.
+    pub wired: bool,
     pub mouse: Box<dyn Mouse>,
 }
 
@@ -54,6 +60,8 @@ pub struct SysBackend {
     sysfs: PathBuf,
     dev: PathBuf,
     batteries: HashMap<String, PathBuf>,
+    /// Diretório HID dos mouses no cabo: o kernel pode criar a bateria só depois da varredura.
+    wired_dirs: HashMap<String, PathBuf>,
 }
 
 impl SysBackend {
@@ -66,6 +74,7 @@ impl SysBackend {
             sysfs: sysfs.to_path_buf(),
             dev: dev.to_path_buf(),
             batteries: HashMap::new(),
+            wired_dirs: HashMap::new(),
         }
     }
 }
@@ -87,14 +96,25 @@ fn node_prefix(node: &HidNode) -> String {
     format!("{:04x}{:04x}-", node.vendor_id, node.product_id)
 }
 
-fn probe_slot(node: &HidNode, slot: u8, skip: &[String]) -> Option<Found> {
-    let id = format!("{}{slot}", node_prefix(node));
-    if skip.contains(&id) {
-        // Já online: um ping aqui deixaria a resposta na fila do descritor dele.
-        return None;
-    }
-    let transport = HidrawTransport::open(&node.devnode).ok()?;
-    let mut dev = Device::new(transport, slot);
+/// Os receptores da Logitech usam a faixa de produtos `C5xx`; o resto é ligado direto.
+fn is_receiver(node: &HidNode) -> bool {
+    node.product_id >> 8 == 0xC5 || node.name.contains("Receiver")
+}
+
+/// Índices a sondar no nó, com o id que cada um teria. Exclui os que já estão online: um ping
+/// aqui deixaria a resposta na fila do descritor deles.
+fn targets(node: &HidNode, skip: &[String]) -> Vec<(u8, String)> {
+    let prefix = node_prefix(node);
+    let all: Vec<(u8, String)> = if is_receiver(node) {
+        SLOTS.map(|slot| (slot, format!("{prefix}{slot}"))).collect()
+    } else {
+        DIRECT_INDICES.map(|index| (index, format!("{prefix}usb"))).to_vec()
+    };
+    all.into_iter().filter(|(_, id)| !skip.contains(id)).collect()
+}
+
+fn probe<T: Transport + Send + 'static>(transport: T, node: &HidNode, index: u8, id: String) -> Option<Found> {
+    let mut dev = Device::new(transport, index);
     dev.set_timeout(PROBE_TIMEOUT);
     match dev.ping() {
         Ok((major, _)) if major >= 2 => {}
@@ -106,11 +126,28 @@ fn probe_slot(node: &HidNode, slot: u8, skip: &[String]) -> Option<Found> {
         return None;
     }
     let name = device_name::read(&mut dev).unwrap_or_else(|_| node.name.clone());
+    let unit = device_info::unit_id(&mut dev).ok().flatten();
     Some(Found {
         id,
         name,
+        unit,
+        wired: !is_receiver(node),
         mouse: Box::new(HidppMouse::new(dev)),
     })
+}
+
+fn scan_node(node: &HidNode, skip: &[String]) -> Vec<Found> {
+    let mut found: Vec<Found> = Vec::new();
+    for (index, id) in targets(node, skip) {
+        // No cabo os dois índices são o mesmo mouse: basta um responder.
+        if found.iter().any(|f| f.id == id) {
+            continue;
+        }
+        if let Ok(transport) = HidrawTransport::open(&node.devnode) {
+            found.extend(probe(transport, node, index, id));
+        }
+    }
+    found
 }
 
 impl Backend for SysBackend {
@@ -128,7 +165,10 @@ impl Backend for SysBackend {
                 eprintln!("ghubd: sem acesso a {} ({e}); veja docs/udev", node.devnode.display());
                 continue;
             }
-            let found: Vec<Found> = SLOTS.filter_map(|slot| probe_slot(&node, slot, skip)).collect();
+            let found = scan_node(&node, skip);
+            for f in found.iter().filter(|f| f.wired) {
+                self.wired_dirs.insert(f.id.clone(), node.hid_dir.clone());
+            }
             let ids: Vec<String> = found.iter().map(|f| f.id.clone()).collect();
             // O mapeamento anterior é mantido; só é trocado quando o pareamento é inequívoco.
             let candidates = battery_candidates(&ids, skip, &node_prefix(&node));
@@ -141,7 +181,14 @@ impl Backend for SysBackend {
     }
 
     fn battery(&mut self, id: &str) -> Option<BatteryInfo> {
-        self.batteries.get(id).and_then(|p| read_battery(p))
+        if let Some(b) = self.batteries.get(id).and_then(|p| read_battery(p)) {
+            return Some(b);
+        }
+        let paths = find_batteries(self.wired_dirs.get(id)?);
+        let (id, path) = pairing(&[id.to_string()], &paths)?;
+        let info = read_battery(&path);
+        self.batteries.insert(id, path);
+        info
     }
 }
 
@@ -163,6 +210,63 @@ mod tests {
         assert_eq!(pairing(&two_ids, &bat), None);
         let two_bats = vec![PathBuf::from("/a"), PathBuf::from("/b")];
         assert_eq!(pairing(&ids, &two_bats), None);
+    }
+
+    fn node(product_id: u16, name: &str) -> HidNode {
+        HidNode {
+            devnode: PathBuf::from("/dev/hidraw9"),
+            hid_dir: PathBuf::from("/sys/x"),
+            vendor_id: 0x046d,
+            product_id,
+            name: name.into(),
+        }
+    }
+
+    #[test]
+    fn receivers_are_probed_by_slot_and_cabled_mice_directly() {
+        let receiver = node(0xc54d, "Logitech USB Receiver");
+        let ids: Vec<u8> = targets(&receiver, &["046dc54d-1".into()]).into_iter().map(|t| t.0).collect();
+        assert_eq!(ids, vec![2, 3, 4, 5, 6]);
+        let cable = node(0xc09b, "Logitech PRO X 2");
+        assert_eq!(targets(&cable, &[]), vec![(0xFF, "046dc09b-usb".into()), (0x00, "046dc09b-usb".into())]);
+        assert!(targets(&cable, &["046dc09b-usb".into()]).is_empty(), "já online: nem um ping");
+    }
+
+    #[test]
+    fn a_cabled_mouse_is_found_at_the_direct_index() {
+        use hidpp::transport::{fb, long_reply, FakeTransport};
+        let mut t = FakeTransport::new();
+        let mut reply = |feature: u8, function: u8, params: &[u8]| {
+            t.push_incoming(long_reply(0xFF, feature, fb(function), params));
+        };
+        reply(0, 1, &[4, 2, 0xA5]);
+        reply(0, 0, &[1]); // IFeatureSet no índice 1
+        reply(1, 0, &[5]);
+        for id in [0x0001u16, 0x0003, 0x0005, 0x2202, 0x8061] {
+            reply(1, 1, &id.to_be_bytes());
+        }
+        reply(3, 0, &[7]);
+        reply(3, 1, b"PRO X 2");
+        reply(2, 0, &[3, 0x3f, 0x4b, 0x01, 0xc0]);
+        let f = probe(t, &node(0xc09b, "x"), 0xFF, "046dc09b-usb".into()).expect("mouse no cabo");
+        assert_eq!(f.name, "PRO X 2");
+        assert_eq!(f.unit.as_deref(), Some("3f4b01c0"));
+        assert!(f.wired);
+    }
+
+    #[test]
+    fn cabled_battery_created_after_the_scan_is_still_found() {
+        let t = tempfile::tempdir().unwrap();
+        let mut b = SysBackend::with_roots(t.path(), t.path());
+        b.wired_dirs.insert("046dc09b-usb".into(), t.path().to_path_buf());
+        assert_eq!(b.battery("046dc09b-usb"), None);
+        let ps = t.path().join("power_supply/hidpp_battery_1");
+        std::fs::create_dir_all(&ps).unwrap();
+        for (f, v) in [("type", "Battery"), ("capacity", "39"), ("status", "Charging")] {
+            std::fs::write(ps.join(f), v).unwrap();
+        }
+        let info = b.battery("046dc09b-usb").expect("bateria");
+        assert_eq!((info.percent, info.status.as_str()), (39, "charging"));
     }
 
     #[test]

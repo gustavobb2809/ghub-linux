@@ -5,7 +5,7 @@ use super::state::ViewState;
 pub struct Props {
     pub daemon_state: String,
     pub has_device: bool, pub device_name: String, pub connected: bool,
-    pub battery_percent: i32, pub battery_text: String, pub battery_low: bool,
+    pub battery_percent: i32, pub battery_text: String, pub battery_state: String, pub battery_low: bool,
     pub dpi_current: i32, pub dpi_text: String,
     pub dpi_levels_json: String, pub active_level: i32,
     pub dpi_min: i32, pub dpi_max: i32, pub dpi_step: i32,
@@ -44,7 +44,8 @@ impl From<&ViewState> for Props {
             p.connected = d.connected;
             p.battery_percent = d.battery_percent;
             p.battery_text = battery_text(d.battery_percent, &d.battery_state);
-            p.battery_low = battery_is_low(d.battery_percent);
+            p.battery_low = battery_is_low(d.battery_percent, &d.battery_state);
+            p.battery_state = d.battery_state.clone();
             p.dpi_current = d.dpi_current as i32;
             // dormindo nada é lido: "—" (o aviso de mover o mouse explica); acordado sem leitura: "lendo…"
             p.dpi_text = if d.connected { dpi_text(d.dpi_current) } else { "—".into() };

@@ -1,5 +1,5 @@
 use super::{ApiError, DaemonApi};
-use ghub_ipc::{DeviceState, DeviceSummary, LedSetting, STATE_DISCHARGING};
+use ghub_ipc::{DeviceState, DeviceSummary, LedSetting, STATE_CHARGING, STATE_DISCHARGING};
 use std::sync::Mutex;
 
 pub struct FakeInner {
@@ -53,6 +53,18 @@ impl FakeDaemon {
                 "no-led" => i.led_effects.clear(),
                 "lift-off" => {
                     i.lift_off_levels = ["low", "medium", "high"].map(String::from).to_vec();
+                }
+                // pouca carga, no cabo: carregando não pode aparecer como alerta
+                "charging" => {
+                    i.devices[0].battery_percent = 12;
+                    i.devices[0].battery_state = STATE_CHARGING.into();
+                }
+                "two-mice" => {
+                    let mut s = sample_state();
+                    s.id = "dev-2".into();
+                    s.name = "PRO X 2".into();
+                    s.battery_percent = 39;
+                    i.devices.push(s);
                 }
                 "sleeping" => { let s = &mut i.devices[0]; s.connected = false; s.dpi_current = 0; }
                 _ => {}

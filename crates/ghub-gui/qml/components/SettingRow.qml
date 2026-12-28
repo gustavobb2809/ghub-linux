@@ -7,6 +7,8 @@ Item {
     id: row
     property string text: ""
     property string note: ""
+    property string icon: ""             // traçado SVG 24x24, opcional
+    property bool lit: false             // ícone no destaque (a opção está ligada)
     default property alias trailing: right.data
     Layout.fillWidth: true
     implicitHeight: inner.implicitHeight + 24 + 1
@@ -15,6 +17,13 @@ Item {
         id: inner
         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: 0.5 }
         spacing: 16
+        Rectangle {
+            visible: row.icon !== ""
+            implicitWidth: 36; implicitHeight: 36; radius: 10
+            color: row.lit ? Theme.selection : Theme.raised
+            Behavior on color { ColorAnimation { duration: Theme.ms(140) } }
+            Glyph { anchors.centerIn: parent; size: 20; d1: row.icon; color: row.lit ? Theme.accentText : Theme.muted }
+        }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 2
