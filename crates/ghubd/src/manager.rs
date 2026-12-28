@@ -8,7 +8,7 @@ use hidpp::features::dpi::DpiSupport;
 use hidpp::features::dpi_ext::LiftOff;
 use hidpp::features::onboard::Led;
 
-use crate::backend::Backend;
+use crate::backend::{Backend, Found};
 use crate::battery_sysfs::{BatteryInfo, ChargeStatus};
 use crate::mouse::{Capabilities, Mouse};
 use crate::profile::{dpi_allowed, Profile, ProfileError, ProfileStore};
@@ -79,6 +79,7 @@ pub enum Command {
 struct Managed {
     id: String,
     name: String,
+    unit: Option<String>,
     /// `None` quando o dispositivo está offline.
     mouse: Option<Box<dyn Mouse>>,
     caps: Option<Capabilities>,
@@ -497,6 +498,28 @@ impl<B: Backend> Manager<B> {
         }
     }
 
+    /// Troca a entrada `i` pelo mesmo mouse achado por outro caminho, só se ele subir.
+    fn take_over(&mut self, i: usize, f: Found) -> bool {
+        let old = &self.devices[i];
+        let new = Managed {
+            id: f.id,
+            name: f.name,
+            unit: f.unit,
+            mouse: Some(f.mouse),
+            caps: None,
+            battery: old.battery.clone(),
+            low_notified: old.low_notified,
+        };
+        self.devices.push(new);
+        let last = self.devices.len() - 1;
+        let online = self.bring_online(last) == BringUp::Online;
+        let new = self.devices.pop().expect("acabou de entrar");
+        if online {
+            self.devices[i] = new;
+        }
+        online
+    }
+
     pub fn rescan(&mut self) {
         // Dispositivos online não são sondados de novo: as respostas da sonda chegariam
         // também ao descritor deles e confundiriam o próximo `ping`.
@@ -505,10 +528,22 @@ impl<B: Backend> Manager<B> {
         let found = self.backend.scan(&online);
         let mut changed = false;
         for f in found {
+            // O mesmo mouse por outro caminho (cabo e receptor têm ids diferentes): assume a entrada.
+            let twin = f.unit.as_ref().and_then(|u| {
+                self.devices.iter().position(|d| d.id != f.id && d.unit.as_ref() == Some(u))
+            });
+            if let Some(i) = twin {
+                // Com os dois caminhos respondendo, vale o cabo.
+                if self.devices[i].mouse.is_none() || f.wired {
+                    changed |= self.take_over(i, f);
+                }
+                continue;
+            }
             match self.devices.iter().position(|d| d.id == f.id) {
                 Some(i) if self.devices[i].mouse.is_some() => continue,
                 Some(i) => {
                     self.devices[i].name = f.name;
+                    self.devices[i].unit = f.unit;
                     self.devices[i].mouse = Some(f.mouse);
                     // Já listado: só conta como mudança se voltou de fato.
                     if self.bring_online(i) == BringUp::Online {
@@ -519,6 +554,7 @@ impl<B: Backend> Manager<B> {
                     self.devices.push(Managed {
                         id: f.id,
                         name: f.name,
+                        unit: f.unit,
                         mouse: Some(f.mouse),
                         caps: None,
                         battery: None,
@@ -649,6 +685,8 @@ impl<B: Backend> Manager<B> {
             }
             Command::Rescan(reply) => {
                 self.rescan();
+                // Cabo ligado ou tirado: o estado da carga aparece já, sem esperar o próximo ciclo.
+                self.refresh_batteries();
                 if let Some(r) = reply {
                     let _ = r.send(());
                 }
@@ -1117,6 +1155,79 @@ mod tests {
         assert!(!drain(&rx).contains(&Event::DevicesChanged));
         assert_eq!(m.devices().len(), 1);
         assert!(!m.devices()[0].connected);
+    }
+
+    /// Mouse `dev-1` no receptor e o mesmo mouse (`usb`), ainda sem cabo, por USB.
+    fn cable_setup() -> (Manager<FakeBackend>, Receiver<Event>, FakeMouse, FakeMouse, tempfile::TempDir) {
+        let (mut m, rx, radio, _b, dir) = setup_with(seeded_store(), 1600, 1000);
+        radio.state().unit = Some("3f4b01c0".into());
+        let cable = FakeMouse::new(800, 1000);
+        {
+            let mut s = cable.state();
+            s.unit = Some("3f4b01c0".into());
+            s.wired = true;
+            s.online = false;
+        }
+        m.backend.mice.push(("usb".into(), "PRO X 2".into(), cable.clone()));
+        m.rescan();
+        drain(&rx);
+        (m, rx, radio, cable, dir)
+    }
+
+    fn listed(m: &Manager<FakeBackend>) -> Vec<(String, bool)> {
+        m.devices().into_iter().map(|d| (d.id, d.connected)).collect()
+    }
+
+    #[test]
+    fn plugging_the_cable_keeps_a_single_connected_mouse_and_unplugging_goes_back() {
+        let (mut m, rx, radio, cable, _d) = cable_setup();
+        radio.state().online = false;
+        cable.state().online = true;
+        m.tick();
+        assert_eq!(listed(&m), vec![("usb".to_string(), true)]);
+        assert_eq!(cable.state().dpi_sets, vec![1600], "o perfil vale também no cabo");
+        assert!(drain(&rx).contains(&Event::DevicesChanged));
+
+        cable.state().online = false;
+        radio.state().online = true;
+        m.tick();
+        assert_eq!(listed(&m), vec![("dev-1".to_string(), true)]);
+    }
+
+    #[test]
+    fn the_cable_wins_while_both_answer() {
+        let (mut m, rx, _radio, cable, _d) = cable_setup();
+        cable.state().online = true;
+        m.rescan(); // evento do udev: o receptor ainda responde
+        assert_eq!(listed(&m), vec![("usb".to_string(), true)]);
+        drain(&rx);
+        m.rescan();
+        assert_eq!(listed(&m), vec![("usb".to_string(), true)], "não alterna entre os dois");
+        assert!(drain(&rx).is_empty());
+    }
+
+    #[test]
+    fn a_cable_that_fails_to_come_up_leaves_the_known_mouse_alone() {
+        let (mut m, _rx, _radio, cable, _d) = cable_setup();
+        {
+            let mut s = cable.state();
+            s.online = true;
+            s.fail_caps = true;
+        }
+        m.rescan();
+        assert_eq!(listed(&m), vec![("dev-1".to_string(), true)]);
+    }
+
+    #[test]
+    fn mice_with_different_units_are_both_listed() {
+        let (mut m, _rx, _radio, cable, _d) = cable_setup();
+        {
+            let mut s = cable.state();
+            s.online = true;
+            s.unit = Some("00000001".into());
+        }
+        m.rescan();
+        assert_eq!(m.devices().len(), 2);
     }
 
     #[test]

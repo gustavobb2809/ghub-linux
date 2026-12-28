@@ -37,6 +37,9 @@ pub struct FakeState {
     pub fail_ping: bool,
     /// Com o mouse online, `capabilities` falha (dispositivo sem DPI/polling utilizáveis).
     pub fail_caps: bool,
+    /// Número da unidade; dois ids com o mesmo número são o mesmo mouse (receptor e cabo).
+    pub unit: Option<String>,
+    pub wired: bool,
 }
 
 #[derive(Clone)]
@@ -65,6 +68,8 @@ impl FakeMouse {
             fail_writes: false,
             fail_ping: false,
             fail_caps: false,
+            unit: None,
+            wired: false,
         })))
     }
 
@@ -179,10 +184,12 @@ impl Backend for FakeBackend {
         self.mice
             .iter()
             .filter(|(id, _, m)| m.state().online && !skip.contains(id))
-            .map(|(id, name, m)| Found {
-                id: id.clone(),
-                name: name.clone(),
-                mouse: Box::new(m.clone()),
+            .map(|(id, name, m)| {
+                let (unit, wired) = {
+                    let s = m.state();
+                    (s.unit.clone(), s.wired)
+                };
+                Found { id: id.clone(), name: name.clone(), unit, wired, mouse: Box::new(m.clone()) }
             })
             .collect()
     }
