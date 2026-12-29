@@ -206,6 +206,16 @@ fn counter_proof_layout_fails_when_daemon_is_stopped() {
     assert_eq!(run("layout", Some("stopped")), 7);
 }
 
+#[test]
+fn panel_with_two_mice_fits_a_short_window() {
+    assert_eq!(run("short-panel", Some("two-mice")), 0);
+}
+
+#[test]
+fn overview_without_a_mouse_is_not_stuck_reading() {
+    assert_eq!(run("no-mouse", Some("no-mouse")), 0);
+}
+
 fn shots(scenario: &str, dir: Option<&std::path::Path>) -> i32 {
     let mut c = Command::new(env!("CARGO_BIN_EXE_ghub-gui"));
     c.args(["--smoke", "shots", "--fake", scenario]).env("QT_QPA_PLATFORM", "offscreen");

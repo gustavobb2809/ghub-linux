@@ -67,7 +67,7 @@ FocusScope {
                     height: txt.implicitHeight + 16
                     radius: 7
                     color: on ? Theme.accent : (ma.containsMouse && sc.enabled ? Theme.alpha(Theme.fg, 0.06) : "transparent")
-                    Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                    Behavior on color { ColorAnimation { duration: Theme.ms(120); easing.type: Easing.OutCubic } }
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: sc.spoken(seg.modelData)
                     Accessible.checkable: true
