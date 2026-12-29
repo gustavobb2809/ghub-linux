@@ -515,7 +515,15 @@ impl<B: Backend> Manager<B> {
         let online = self.bring_online(last) == BringUp::Online;
         let new = self.devices.pop().expect("acabou de entrar");
         if online {
+            let id = new.id.clone();
             self.devices[i] = new;
+            // Uma entrada antiga com esse id (de quando a unidade não pôde ser lida) é o mesmo
+            // mouse: se ficasse, receberia os comandos no lugar desta.
+            let mut n = 0;
+            self.devices.retain(|d| {
+                n += 1;
+                n - 1 == i || d.id != id
+            });
         }
         online
     }
@@ -533,8 +541,10 @@ impl<B: Backend> Manager<B> {
                 self.devices.iter().position(|d| d.id != f.id && d.unit.as_ref() == Some(u))
             });
             if let Some(i) = twin {
-                // Com os dois caminhos respondendo, vale o cabo.
-                if self.devices[i].mouse.is_none() || f.wired {
+                // Com os dois caminhos respondendo, vale o cabo; se ele acabou de sair, a entrada
+                // ainda parece online e só o ping revela.
+                let alive = self.devices[i].mouse.as_mut().is_some_and(|m| m.ping().is_ok());
+                if f.wired || !alive {
                     changed |= self.take_over(i, f);
                 }
                 continue;
@@ -1215,6 +1225,32 @@ mod tests {
             s.fail_caps = true;
         }
         m.rescan();
+        assert_eq!(listed(&m), vec![("dev-1".to_string(), true)]);
+    }
+
+    #[test]
+    fn a_unit_read_late_does_not_leave_two_entries_with_the_same_id() {
+        let (mut m, _rx, radio, cable, _d) = cable_setup();
+        m.devices[0].unit = None; // a leitura da unidade falhou quando o mouse foi achado
+        radio.state().online = false;
+        cable.state().online = true;
+        m.tick();
+        cable.state().online = false;
+        radio.state().online = true;
+        m.tick();
+        assert_eq!(listed(&m), vec![("dev-1".to_string(), true)]);
+        m.set_polling("dev-1", 500).expect("os comandos chegam ao mouse vivo");
+    }
+
+    #[test]
+    fn unplugging_goes_back_to_the_receiver_without_waiting_for_the_tick() {
+        let (mut m, _rx, radio, cable, _d) = cable_setup();
+        radio.state().online = false;
+        cable.state().online = true;
+        m.tick();
+        cable.state().online = false;
+        radio.state().online = true;
+        m.rescan(); // evento do udev, antes de o ciclo notar que o cabo saiu
         assert_eq!(listed(&m), vec![("dev-1".to_string(), true)]);
     }
 

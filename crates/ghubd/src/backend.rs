@@ -126,7 +126,8 @@ fn probe<T: Transport + Send + 'static>(transport: T, node: &HidNode, index: u8,
         return None;
     }
     let name = device_name::read(&mut dev).unwrap_or_else(|_| node.name.clone());
-    let unit = device_info::unit_id(&mut dev).ok().flatten();
+    // Sem a unidade o mouse não é reconhecido ao trocar de caminho: vale uma segunda tentativa.
+    let unit = device_info::unit_id(&mut dev).or_else(|_| device_info::unit_id(&mut dev)).ok().flatten();
     Some(Found {
         id,
         name,
