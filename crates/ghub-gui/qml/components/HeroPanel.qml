@@ -27,9 +27,18 @@ Rectangle {
         : full ? Theme.good
         : backend.batteryLow ? Theme.bad
         : Theme.accent
+    // na coluna: espaço reservado ao logo e à borda de baixo, e o que sobra para o anel
+    readonly property int topRoom: brand.y + brand.height + 8
+    readonly property int bottomRoom: 16
+    readonly property int ringRoom: height - topRoom - bottomRoom - info.implicitHeight
+        - (actions.visible ? actions.implicitHeight + grid.rowSpacing : 0) - grid.rowSpacing
     function pillItem() { return profilePill }
     function logoItem() { return brand }
     function artItem() { return art }
+    // o conteúdo não passa por cima do logo nem sai por baixo
+    function contentFits() {
+        return grid.y >= (compact ? 0 : brand.y + brand.height) && grid.y + grid.height <= height
+    }
 
     color: Theme.bgHard
     implicitHeight: compact ? grid.implicitHeight + 32 : 0
@@ -56,7 +65,7 @@ Rectangle {
             left: parent.left; right: parent.right
             leftMargin: 24; rightMargin: 24
             verticalCenter: parent.verticalCenter
-            verticalCenterOffset: hero.compact ? 0 : 16
+            verticalCenterOffset: hero.compact ? 0 : (hero.topRoom - hero.bottomRoom) / 2
         }
         columns: hero.compact ? 3 : 1
         columnSpacing: 20
@@ -65,8 +74,8 @@ Rectangle {
         BatteryRing {
             id: ring
             Layout.alignment: Qt.AlignCenter
-            size: hero.compact ? 112 : Math.min(236, hero.width - 48)
-            stroke: hero.compact ? 6 : 9
+            size: hero.compact ? 112 : Math.max(88, Math.min(236, hero.width - 48, hero.ringRoom))
+            stroke: size < 160 ? 6 : 9
             percent: hero.showStatus && hero.backend.hasDevice ? hero.backend.batteryPercent : -1
             status: hero.statusLabel
             tint: hero.tint
@@ -115,6 +124,7 @@ Rectangle {
         }
 
         ColumnLayout {
+            id: info
             Layout.fillWidth: true
             spacing: hero.compact ? 2 : 6
             Text {
@@ -162,6 +172,7 @@ Rectangle {
         }
 
         ColumnLayout {
+            id: actions
             Layout.alignment: hero.compact ? Qt.AlignRight | Qt.AlignVCenter : Qt.AlignHCenter
             Layout.preferredWidth: hero.compact ? 190 : hero.width - 48
             visible: hero.showStatus && hero.backend.hasDevice

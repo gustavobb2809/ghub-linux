@@ -11,8 +11,8 @@ Item {
     readonly property var levels: JSON.parse(backend.dpiLevelsJson)
     readonly property var profiles: JSON.parse(backend.profilesJson)
     readonly property var pollingOptions: JSON.parse(backend.pollingOptionsJson)
-    // "1200 DPI", "lendo…" ou "—" dormindo; nunca "0 DPI"
-    readonly property string dpiShown: backend.dpiText
+    // "1200 DPI", "lendo…" ou "—" dormindo ou sem mouse; nunca "0 DPI"
+    readonly property string dpiShown: backend.hasDevice ? backend.dpiText : "—"
 
     Flickable {
         id: flick
@@ -60,7 +60,8 @@ Item {
             Card {
                 Layout.fillWidth: true
                 heading: "DPI"
-                subtitle: page.asleep ? "Mova o mouse para acordar e trocar o nível." : "Toque em um nível para usar agora."
+                subtitle: !page.backend.hasDevice ? "Conecte um mouse para ver os níveis."
+                    : page.asleep ? "Mova o mouse para acordar e trocar o nível." : "Toque em um nível para usar agora."
                 headerExtra: Text {
                     text: page.dpiShown
                     color: Theme.fg2
@@ -96,7 +97,7 @@ Item {
                 subtitle: "Mais Hz = menos latência e mais consumo de bateria."
                 Text {
                     visible: page.pollingOptions.length === 0
-                    text: page.backend.pollingText
+                    text: page.backend.hasDevice ? page.backend.pollingText : "—"
                     color: Theme.fg2
                     font.family: Theme.mono
                     font.pixelSize: 14

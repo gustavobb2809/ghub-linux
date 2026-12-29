@@ -66,6 +66,7 @@ impl FakeDaemon {
                     s.battery_percent = 39;
                     i.devices.push(s);
                 }
+                "no-mouse" => i.devices.clear(),
                 "sleeping" => { let s = &mut i.devices[0]; s.connected = false; s.dpi_current = 0; }
                 _ => {}
             }

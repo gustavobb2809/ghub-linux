@@ -44,7 +44,7 @@ QtObject {
         const b = root.win.backend
         if (root.shotsDir === "") { Qt.exit(7); return }
         if (root.plan.length === 0) {
-            if (b.daemonState === "connecting" || (b.daemonState === "running" && !b.hasDevice)) return
+            if (b.daemonState === "connecting" || (b.daemonState === "running" && !b.hasDevice && root.fakeName !== "no-mouse")) return
             root.plan = root.buildPlan()
             return
         }
@@ -129,6 +129,20 @@ QtObject {
             if (!w.compact || r.heroW !== 600 || r.heroH > 200 || !r.tabsFit || r.main !== 600 || r.content < 200) return false
             return w.sensitivityMinTrack() >= 100 && w.sensitivityUsable()
         }
+        case "short-panel": {
+            // dois mouses na janela larga mais baixa: anel, perfil e seletor cabem abaixo do logo
+            const w = root.win
+            if (!w.pagesVisible) return false
+            if (root.layoutStep === 0) {
+                w.width = 800; w.height = 480
+                root.layoutStep = 1
+                return false
+            }
+            return !w.compact && w.heroItem().devices.length === 2 && w.heroItem().height === 480
+                && w.heroItem().contentFits()
+        }
+        case "no-mouse":
+            return root.win.pagesVisible && !b.hasDevice && root.win.overviewDpiText() === "—"
         case "logo":
             return root.win.pagesVisible && root.win.layoutReport().logoH === 30
         case "logo-wrong-size":
